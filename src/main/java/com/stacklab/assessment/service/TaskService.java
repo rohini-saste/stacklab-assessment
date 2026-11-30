@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -82,30 +83,30 @@ public class TaskService {
     public PagedResponse<TaskResponse> listTasks(UUID projectUuid, UUID assigneeUuid,
                                                   TaskStatus status, Priority priority,
                                                   Pageable pageable) {
-        Page<Task> page;
+        User current = securityUtils.getCurrentUser();
+        Specification<Task> spec = Specification.where(null);
+
+        if (current.getRole() == Role.EMPLOYEE) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("assignee").get("id"), current.getId()));
+        } else if (assigneeUuid != null) {
+            User assignee = userRepository.findByUuid(assigneeUuid)
+                    .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("assignee").get("id"), assignee.getId()));
+        }
 
         if (projectUuid != null) {
             Project project = projectRepository.findByUuid(projectUuid)
                     .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
-            page = taskRepository.findAllByProjectId(project.getId(), pageable);
-        } else if (assigneeUuid != null) {
-            User assignee = userRepository.findByUuid(assigneeUuid)
-                    .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-            page = taskRepository.findAllByAssigneeId(assignee.getId(), pageable);
-        } else if (status != null) {
-            page = taskRepository.findAllByStatus(status, pageable);
-        } else if (priority != null) {
-            page = taskRepository.findAllByPriority(priority, pageable);
-        } else {
-            page = taskRepository.findAll(pageable);
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("project").get("id"), project.getId()));
+        }
+        if (status != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (priority != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("priority"), priority));
         }
 
-        // Employees can only see their own tasks
-        User current = securityUtils.getCurrentUser();
-        if (current.getRole() == Role.EMPLOYEE) {
-            page = taskRepository.findAllByAssigneeId(current.getId(), pageable);
-        }
-
+        Page<Task> page = taskRepository.findAll(spec, pageable);
         return PagedResponse.of(page.map(taskMapper::toResponse));
     }
 
