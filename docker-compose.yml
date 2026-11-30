@@ -1,0 +1,39 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: stacklab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stacklab
+      POSTGRES_USER: stacklab
+      POSTGRES_PASSWORD: stacklab
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stacklab -d stacklab"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: stacklab-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/stacklab
+      DB_USERNAME: stacklab
+      DB_PASSWORD: stacklab
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-must-be-at-least-256-bits-long-secret-key}
+      JWT_EXPIRATION_MS: 86400000
+
+volumes:
+  pgdata:

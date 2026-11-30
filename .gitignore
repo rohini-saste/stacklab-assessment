@@ -1,0 +1,11 @@
+.env
+data/
+*.jar
+target/
+*.class
+.DS_Store
+*.log
+*.iml
+.idea/
+*.suo
+.vscode/
